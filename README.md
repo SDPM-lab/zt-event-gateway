@@ -88,7 +88,7 @@ src/
   Keycloak/              OAuth2 client-credentials layer (optional)
 anser-gateway/           HTTP controllers, filters (SpiffeLsvidFilter), routing
 Sagas/OrderSaga.php      order Saga (7 event handlers)
-Event-Driven/Events/     10 event classes
+Event-Driven/Events/     8 event classes
 Services/                Order / Production / User services (in-tree)
   Order_service/         each ships its own docker-compose.yml + SPIRE Agent
   Production_service/
@@ -245,7 +245,7 @@ The file is heavily commented; the most important switches:
 |---|---|---|
 | `SPIFFE_ENABLED` | `1` | Master switch. `0` disables SPIFFE/LSVID/mTLS entirely. |
 | `LSVID_ENABLED` | `1` | Enable LSVID minting/validation. |
-| `LSVID_REQUIRED` | `0` | Fail-closed: require a valid LSVID. |
+| `LSVID_REQUIRED` | `1` | Fail-closed: require a valid LSVID (the worker and the order controller default to `1`, and `docker-compose.yml` sets it to `1` for the gateway and worker). |
 | `SPIFFE_MTLS_ENABLED` | `0` | mTLS on downstream calls. |
 | `KEYCLOAK_ENABLED` | `0` | OAuth2 client-credentials east-west layer. |
 | `KEYCLOAK_INGRESS_ENABLED` | follows `KEYCLOAK_ENABLED` | North-south JWT validation (fail-closed). |
@@ -335,16 +335,20 @@ python3 -m pip install -r scripts/experiments/requirements.txt
 |---|---|---|---|
 | 1 | Performance, 5k/10k/20k orders | `scripts/experiments/run-dualmode-distributed.sh` (multi-host) | `analyze-dualmode-experiment.py` |
 | 2 | LSVID component-layer latency & size | `composer bench:lsvid-size` | `scripts/experiments/` analyzers |
-| 3 | CVE attack matrix (17 categories) | `scripts/security/run-zt-cve-experiment.sh` | `scripts/security/compare-stacks.py` |
-| 4 | Fault-injection recovery | `scripts/experiments/chaos/` drivers | `scripts/experiments/compare-fault-recovery.py` |
+| 3 | CVE attack matrix (15 CVEs, see `scripts/security/CVE-MATRIX.md`) | `scripts/security/run-attack-matrix.sh` | `scripts/security/compare-stacks.py` |
+| 4 | Fault-injection recovery | `scripts/experiments/fault-recovery-spire.sh` (and the `-linkerd` / `-vault` variants) | `scripts/experiments/analyze-fault-recovery.py` |
 
 Example — the security CVE matrix on a single host:
 
 ```bash
-docker compose up -d                              # bring up the zero-trust stack
-bash scripts/security/run-zt-cve-experiment.sh    # 17 categories, 50 variants
-# results land in artifacts/sec-zt-cve-<timestamp>/
+docker compose up -d                                              # bring up the zero-trust stack
+STACK=spiffe-keycloak bash scripts/security/run-attack-matrix.sh  # 15-CVE matrix against this stack
+# results land in artifacts/sec-spiffe-keycloak-<timestamp>/ (raw/<stack>.csv + run.log)
 ```
+
+`run-attack-matrix.sh --both [OUT_DIR]` runs the SPIFFE+Keycloak and Vault stacks
+back to back; then compare them with
+`python3 scripts/security/compare-stacks.py --in <OUT_DIR>`.
 
 See [`EXPERIMENTS.md`](./EXPERIMENTS.md) for the full preflight checklist,
 host↔service mapping, and step-by-step run/analyze flow for every experiment.
@@ -416,7 +420,7 @@ docker exec zt-rabbitmq rabbitmqctl list_queues name messages consumers
 | `SPIFFE_ID` | `spiffe://zt.local/php-gateway` | this workload's SPIFFE ID |
 | `SPIFFE_ENDPOINT_SOCKET` | `unix:/run/spire/sockets/agent.sock` | SPIRE Agent UDS |
 | `SPIFFE_SHM_DIR` | `/tmp/spiffe-shared` | SHM directory (seqlock) |
-| `LSVID_ENABLED` / `LSVID_REQUIRED` | `1` / `0` | LSVID enable / fail-closed |
+| `LSVID_ENABLED` / `LSVID_REQUIRED` | `1` / `1` | LSVID enable / fail-closed |
 | `SPIFFE_MTLS_ENABLED` | `0` | downstream mTLS |
 | `DOWNSTREAM_SPIFFE_ID` | `''` | LSVID audience |
 | `KEYCLOAK_ENABLED` | `0` | OAuth2 layer master switch |
